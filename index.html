@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Park Allgäu Map</title>
+    <meta
+      name="description"
+      content="Interactive map of available 6-person cottages and adjacent pairs at Center Parcs Park Allgäu for 13–20 August 2027."
+    />
+    <meta property="og:title" content="Park Allgäu Map" />
+    <meta property="og:image" content="/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <p class="eyebrow">Center Parcs · Leutkirch im Allgäu</p>
+          <h1>Park Allgäu Map</h1>
+          <p class="subhead" id="trip-meta">Loading park data…</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="basemap-toggle" role="group" aria-label="Basemap">
+            <button type="button" data-basemap="light" class="is-active">Light</button>
+            <button type="button" data-basemap="streets">Streets</button>
+            <button type="button" data-basemap="satellite">Satellite</button>
+          </div>
+          <button type="button" class="ghost-btn" id="open-compare">VIP vs Premium vs Comfort</button>
+        </div>
+      </header>
+
+      <aside class="sidebar" id="sidebar">
+        <button type="button" class="sheet-handle" id="sheet-toggle" aria-expanded="false">
+          <span></span>
+          <strong id="sheet-title">Cottage pairs</strong>
+        </button>
+
+        <div class="sidebar-scroll">
+          <p class="mobile-price-bar" id="mobile-price-bar">VIP €3,586 · Premium €3,198 · Comfort €2,889 per cottage</p>
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Curated top picks</h2>
+              <p>Two families, 7 nights, 13–20 Aug 2027</p>
+            </div>
+            <div class="picks" id="picks"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Filters</h2>
+              <p id="result-count">200 pairs</p>
+            </div>
+            <label class="field">
+              <span>Search cottage number</span>
+              <input id="search" type="search" inputmode="numeric" placeholder="e.g. 1202, 550, 474, 528" />
+            </label>
+            <div class="chip-row" id="type-filters" role="group" aria-label="Pair type">
+              <button type="button" data-type="all" class="is-active">All</button>
+              <button type="button" data-type="vip-vip">VIP + VIP</button>
+              <button type="button" data-type="premium-premium">Premium + Premium</button>
+              <button type="button" data-type="comfort-comfort">Comfort + Comfort</button>
+              <button type="button" data-type="mixed">Mixed</button>
+            </div>
+            <div class="chip-row" id="yard-filters" role="group" aria-label="Yard access">
+              <button type="button" data-yard="all" class="is-active">All yards</button>
+              <button type="button" data-yard="zero">Zero Road Only</button>
+              <button type="button" data-yard="wall">Shared Wall Only</button>
+            </div>
+            <label class="field">
+              <span>Max walk to Aqua Mundo <strong id="walk-label">1040 m</strong></span>
+              <input id="walk-slider" type="range" min="401" max="1040" value="1040" />
+            </label>
+            <label class="field">
+              <span>Sort</span>
+              <select id="sort">
+                <option value="score">Best Score</option>
+                <option value="aqua">Closest to Aqua Mundo</option>
+                <option value="together">Closest Together</option>
+                <option value="price">Lowest Price</option>
+              </select>
+            </label>
+            <div class="layer-toggles">
+              <label><input type="checkbox" id="toggle-background" checked /> Background cottages</label>
+              <label><input type="checkbox" id="toggle-playgrounds" checked /> Playgrounds</label>
+              <label><input type="checkbox" id="toggle-pairs" checked /> Pair connectors</label>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Browse</h2>
+            </div>
+            <div class="chip-row" id="view-tabs" role="tablist" aria-label="Browse view">
+              <button type="button" data-view="pairs" class="is-active">Pairs</button>
+              <button type="button" data-view="units">Cottages / All Units</button>
+            </div>
+            <div class="pair-list" id="pair-list"></div>
+            <div class="pair-list hidden" id="unit-list"></div>
+          </section>
+        </div>
+      </aside>
+
+      <main class="map-wrap">
+        <div id="map"></div>
+        <div class="price-bar" id="price-bar">VIP €3,586 · Premium €3,198 · Comfort €2,889 per cottage</div>
+        <div class="legend">
+          <span><i class="swatch vip"></i> VIP 6P</span>
+          <span><i class="swatch premium"></i> Premium 6P</span>
+          <span><i class="swatch comfort"></i> Comfort 6P</span>
+          <span><i class="line solid"></i> Zero road</span>
+          <span><i class="line dashed"></i> Road between</span>
+        </div>
+        <article class="detail-card hidden" id="detail-card"></article>
+      </main>
+    </div>
+
+    <div class="modal hidden" id="compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+      <div class="modal-card">
+        <button type="button" class="icon-btn" id="close-compare" aria-label="Close comparison">×</button>
+        <h2 id="compare-title">VIP vs Premium vs Comfort</h2>
+        <p class="modal-lead" id="compare-lead"></p>
+        <div class="compare-grid" id="compare-grid"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
