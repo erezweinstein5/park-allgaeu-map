@@ -36,7 +36,7 @@
             <button type="button" data-basemap="streets">Streets</button>
             <button type="button" data-basemap="satellite">Satellite</button>
           </div>
-          <button type="button" class="ghost-btn" id="open-compare">Comfort vs Premium</button>
+          <button type="button" class="ghost-btn" id="open-compare">VIP vs Premium vs Comfort</button>
         </div>
       </header>
 
@@ -47,6 +47,7 @@
         </button>
 
         <div class="sidebar-scroll">
+          <p class="mobile-price-bar" id="mobile-price-bar">VIP €3,586 · Premium €3,198 · Comfort €2,889 per cottage</p>
           <section class="panel">
             <div class="panel-head">
               <h2>Curated top picks</h2>
@@ -58,14 +59,15 @@
           <section class="panel">
             <div class="panel-head">
               <h2>Filters</h2>
-              <p id="result-count">188 pairs</p>
+              <p id="result-count">200 pairs</p>
             </div>
             <label class="field">
               <span>Search cottage number</span>
-              <input id="search" type="search" inputmode="numeric" placeholder="e.g. 474, 528, 405, 346" />
+              <input id="search" type="search" inputmode="numeric" placeholder="e.g. 1202, 550, 474, 528" />
             </label>
             <div class="chip-row" id="type-filters" role="group" aria-label="Pair type">
               <button type="button" data-type="all" class="is-active">All</button>
+              <button type="button" data-type="vip-vip">VIP + VIP</button>
               <button type="button" data-type="premium-premium">Premium + Premium</button>
               <button type="button" data-type="comfort-comfort">Comfort + Comfort</button>
               <button type="button" data-type="mixed">Mixed</button>
@@ -97,16 +99,23 @@
 
           <section class="panel">
             <div class="panel-head">
-              <h2>Matching pairs</h2>
+              <h2>Browse</h2>
+            </div>
+            <div class="chip-row" id="view-tabs" role="tablist" aria-label="Browse view">
+              <button type="button" data-view="pairs" class="is-active">Pairs</button>
+              <button type="button" data-view="units">Cottages / All Units</button>
             </div>
             <div class="pair-list" id="pair-list"></div>
+            <div class="pair-list hidden" id="unit-list"></div>
           </section>
         </div>
       </aside>
 
       <main class="map-wrap">
         <div id="map"></div>
+        <div class="price-bar" id="price-bar">VIP €3,586 · Premium €3,198 · Comfort €2,889 per cottage</div>
         <div class="legend">
+          <span><i class="swatch vip"></i> VIP 6P</span>
           <span><i class="swatch premium"></i> Premium 6P</span>
           <span><i class="swatch comfort"></i> Comfort 6P</span>
           <span><i class="line solid"></i> Zero road</span>
@@ -119,7 +128,7 @@
     <div class="modal hidden" id="compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-title">
       <div class="modal-card">
         <button type="button" class="icon-btn" id="close-compare" aria-label="Close comparison">×</button>
-        <h2 id="compare-title">Comfort vs Premium</h2>
+        <h2 id="compare-title">VIP vs Premium vs Comfort</h2>
         <p class="modal-lead" id="compare-lead"></p>
         <div class="compare-grid" id="compare-grid"></div>
       </div>

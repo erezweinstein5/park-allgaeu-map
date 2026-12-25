@@ -8,6 +8,7 @@
   --forest-2: #2f6b4f;
   --alpine: #2b6cb0;
   --comfort: #0f766e;
+  --vip: #c4922a;
   --amber: #c4841d;
   --card: rgba(255, 250, 243, 0.96);
   --shadow: 0 18px 40px rgba(28, 42, 36, 0.16);
@@ -278,6 +279,52 @@ h1 {
   background: var(--comfort);
 }
 
+.swatch.vip {
+  background: var(--vip);
+}
+
+.price-bar {
+  position: absolute;
+  left: 58px;
+  top: 12px;
+  z-index: 500;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
+.unit-item .tier-vip,
+.badge.vip {
+  color: #9a3412;
+}
+
+.badge.tier {
+  background: #ffedd5;
+  color: #9a3412;
+  margin-right: 6px;
+}
+
+.cottage-price-label {
+  background: transparent;
+  border: 0;
+  color: #102018;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 0 4px #fff, 0 0 8px #fff;
+  white-space: nowrap;
+}
+
+.pair-list.hidden,
+.hidden {
+  display: none;
+}
+
 .line {
   width: 18px;
   height: 0;
@@ -411,7 +458,7 @@ h1 {
 
 .modal-card {
   position: relative;
-  width: min(860px, 100%);
+  width: min(1080px, 100%);
   max-height: 90vh;
   overflow: auto;
   background: var(--bg-elev);
@@ -422,7 +469,7 @@ h1 {
 
 .compare-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 14px;
   margin-top: 16px;
 }
@@ -499,13 +546,18 @@ h1 {
   color: #102018;
 }
 
-.is-satellite-basemap .cottage-label {
+.is-satellite-basemap .cottage-label,
+.is-satellite-basemap .cottage-price-label {
   color: #fff;
   text-shadow: 0 0 4px #000, 0 1px 2px #000;
 }
 
 .leaflet-container {
   font-family: inherit;
+}
+
+.mobile-price-bar {
+  display: none;
 }
 
 @media (max-width: 900px) {
@@ -592,8 +644,17 @@ h1 {
     font-size: 10px;
   }
 
-  .legend {
+  .legend,
+  .price-bar {
     display: none;
+  }
+
+  .mobile-price-bar {
+    display: block;
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--forest);
   }
 
   .compare-grid {

@@ -4,6 +4,16 @@ import "./style.css";
 
 const CURATED = [
   {
+    key: "1202-1206",
+    title: "Top VIP Pair",
+    note: "#1202 & #1206 · shared wall, 505 m to Aqua Mundo, €7,172.24 for both families",
+  },
+  {
+    key: "550-553",
+    title: "VIP Pair #550 & #553",
+    note: "#550 & #553 · shared wall, 563 m to Aqua Mundo, €7,172.24 for both families",
+  },
+  {
     key: "528-531",
     title: "Best Premium Pair (Zero Road)",
     note: "#528 & #531 · shared lawn, 22.7 m apart, 621 m to Aqua Mundo",
@@ -48,6 +58,12 @@ const FEATURED_ATTRACTIONS = new Set([
   "minigolf",
 ]);
 
+const TIER_COLORS = {
+  vip: "#c4922a",
+  premium: "#2b6cb0",
+  comfort: "#0f766e",
+};
+
 const state = {
   data: null,
   cottagesByNumber: new Map(),
@@ -57,6 +73,7 @@ const state = {
   maxWalk: 1040,
   search: "",
   sort: "score",
+  view: "pairs",
   selectedPair: null,
   selectedCottage: null,
   routeDest: "aqua_mundo",
@@ -70,6 +87,7 @@ const els = {
   map: document.getElementById("map"),
   picks: document.getElementById("picks"),
   pairList: document.getElementById("pair-list"),
+  unitList: document.getElementById("unit-list"),
   resultCount: document.getElementById("result-count"),
   search: document.getElementById("search"),
   walkSlider: document.getElementById("walk-slider"),
@@ -83,6 +101,8 @@ const els = {
   compareModal: document.getElementById("compare-modal"),
   compareLead: document.getElementById("compare-lead"),
   compareGrid: document.getElementById("compare-grid"),
+  priceBar: document.getElementById("price-bar"),
+  mobilePriceBar: document.getElementById("mobile-price-bar"),
 };
 
 let map;
@@ -102,16 +122,20 @@ function pairKey(pair) {
   return `${a}-${b}`;
 }
 
-function cottagePrice(category) {
-  const pricing = state.data.pricing;
-  if (category === "premium") return pricing.premium.total_per_cottage_eur;
-  return state.linen
-    ? pricing.comfort.total_per_cottage_with_linen_eur
-    : pricing.comfort.total_per_cottage_no_linen_eur;
+function cottageColor(category) {
+  return TIER_COLORS[category] || TIER_COLORS.comfort;
+}
+
+function cottagePrice(cottage) {
+  if (cottage.category === "comfort" && !state.linen) {
+    return state.data.pricing.comfort.total_per_cottage_no_linen_eur;
+  }
+  return cottage.price_eur;
 }
 
 function pairPrice(pair) {
-  return pair.categories.reduce((sum, category) => sum + cottagePrice(category), 0);
+  if (state.linen) return pair.both_families_price_eur;
+  return pair.cottages.reduce((sum, number) => sum + cottagePrice(state.cottagesByNumber.get(number)), 0);
 }
 
 function yardBadge(pair) {
@@ -126,13 +150,13 @@ function yardBadge(pair) {
 }
 
 function typeLabel(pair) {
-  if (pair.pair_type === "premium-premium") return "Premium + Premium";
-  if (pair.pair_type === "comfort-comfort") return "Comfort + Comfort";
-  return "Mixed";
+  return pair.tier_combo || pair.pair_type;
 }
 
 function categoryLabel(category) {
-  return category === "premium" ? "Premium 6P" : "Comfort 6P";
+  if (category === "vip") return "VIP 6P";
+  if (category === "premium") return "Premium 6P";
+  return "Comfort 6P";
 }
 
 function escapeHtml(value) {
@@ -141,6 +165,27 @@ function escapeHtml(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function tierPricing(category) {
+  return state.data.pricing[category];
+}
+
+function cottageTooltip(cottage) {
+  return `#${cottage.number} · ${categoryLabel(cottage.category)} · ${cottage.size_m2} m² · ${cottage.price_label} (${euro(
+    cottage.price_eur
+  )})`;
+}
+
+function cottagePopup(cottage) {
+  const pricing = tierPricing(cottage.category);
+  return `
+    <strong>#${cottage.number} · ${escapeHtml(categoryLabel(cottage.category))}</strong><br>
+    ${cottage.size_m2} m² · ${escapeHtml(cottage.price_label)} all-in<br>
+    Exact price ${euro(cottage.price_eur)} · without cottage pick ${euro(cottage.price_without_pick_eur)}<br>
+    ${escapeHtml(cottage.price_basis)}<br>
+    ${escapeHtml((pricing.included || []).slice(0, 4).join(" · "))}
+  `;
 }
 
 function filteredPairs() {
@@ -161,6 +206,25 @@ function filteredPairs() {
     return b.score - a.score || a.rank - b.rank;
   });
   return pairs;
+}
+
+function filteredCottages() {
+  const q = state.search.trim();
+  let cottages = state.data.cottages.filter((cottage) => {
+    if (cottage.walk_to_aqua_mundo_m > state.maxWalk) return false;
+    if (q && !String(cottage.number).includes(q)) return false;
+    if (state.type === "vip-vip" && cottage.category !== "vip") return false;
+    if (state.type === "premium-premium" && cottage.category !== "premium") return false;
+    if (state.type === "comfort-comfort" && cottage.category !== "comfort") return false;
+    return true;
+  });
+
+  cottages = [...cottages].sort((a, b) => {
+    if (state.sort === "aqua") return a.walk_to_aqua_mundo_m - b.walk_to_aqua_mundo_m;
+    if (state.sort === "price") return cottagePrice(a) - cottagePrice(b) || a.number - b.number;
+    return a.number - b.number;
+  });
+  return cottages;
 }
 
 function initMap() {
@@ -256,7 +320,7 @@ function drawStaticLayers() {
   });
 
   cottages.forEach((cottage) => {
-    const color = cottage.category === "premium" ? "#2b6cb0" : "#0f766e";
+    const color = cottageColor(cottage.category);
     const polygon = L.polygon(
       cottage.polygon.map(([lat, lon]) => [lat, lon]),
       {
@@ -266,16 +330,20 @@ function drawStaticLayers() {
         fillOpacity: 0.88,
       }
     );
+    polygon.bindTooltip(cottageTooltip(cottage), { direction: "top" });
+    polygon.bindPopup(cottagePopup(cottage));
     polygon.on("click", () => selectCottage(cottage.number));
     polygon.addTo(layers.cottages);
 
     const marker = L.circleMarker([cottage.lat, cottage.lon], {
-      radius: 6,
+      radius: cottage.category === "vip" ? 7 : 6,
       color: "#ffffff",
       weight: 1.5,
       fillColor: color,
       fillOpacity: 0.95,
     });
+    marker.bindTooltip(cottageTooltip(cottage), { direction: "top" });
+    marker.bindPopup(cottagePopup(cottage));
     marker.on("click", () => selectCottage(cottage.number));
     marker.addTo(layers.cottages);
   });
@@ -336,13 +404,13 @@ function shortAttractionName(attraction) {
 
 function updateLabels() {
   layers.labels.clearLayers();
-  if (!map || map.getZoom() < 16) return;
+  if (!map || map.getZoom() < 17) return;
   state.data.cottages.forEach((cottage) => {
     const icon = L.divIcon({
-      className: "cottage-label",
-      html: String(cottage.number),
-      iconSize: [28, 14],
-      iconAnchor: [14, 7],
+      className: "cottage-price-label",
+      html: `#${cottage.number}<br>${escapeHtml(cottage.price_label)}`,
+      iconSize: [52, 26],
+      iconAnchor: [26, 13],
     });
     L.marker([cottage.lat, cottage.lon], { icon, interactive: false }).addTo(layers.labels);
   });
@@ -412,31 +480,64 @@ function walkBlock(cottage, dest) {
   `;
 }
 
-function priceHtml(categories) {
-  const pricing = state.data.pricing;
-  const rows = categories.map((category, index) => {
-    const total = cottagePrice(category);
-    const extra =
-      category === "comfort"
-        ? state.linen
-          ? "incl. €72.50 bed linen"
-          : "without bed linen"
-        : "linen included";
-    return `<div>Cottage ${index + 1} · ${categoryLabel(category)}: <strong>${euro(total)}</strong> <span class="meta">${extra}</span></div>`;
-  });
-  const total = categories.reduce((sum, category) => sum + cottagePrice(category), 0);
+function cottagePriceBlock(cottage) {
+  const pricing = tierPricing(cottage.category);
+  const shown = cottagePrice(cottage);
   return `
     <div class="price-box">
-      ${rows.join("")}
-      <div>Both families: <strong>${euro(total)}</strong></div>
-      <div class="meta">Includes Kurtaxe ${euro(pricing.premium.kurtaxe_eur)} and €65 cottage-number selection per cottage.</div>
+      <div><strong>#${cottage.number} · ${escapeHtml(categoryLabel(cottage.category))}</strong></div>
+      <div>${cottage.size_m2} m² · ${escapeHtml(cottage.price_label)} · exact ${euro(shown)}</div>
+      <div class="meta">Without cottage-number selection: ${euro(cottage.price_without_pick_eur)}</div>
+      <div class="meta">${escapeHtml(cottage.price_basis)}</div>
+      <div class="meta"><strong>Included:</strong> ${escapeHtml((pricing.included || []).join(" · "))}</div>
       ${
-        categories.includes("comfort")
-          ? `<label class="meta"><input type="checkbox" id="linen-toggle" ${
+        cottage.category === "comfort"
+          ? `<label class="meta"><input type="checkbox" class="linen-toggle" ${
               state.linen ? "checked" : ""
             } /> Include optional Comfort bed linen (€72.50)</label>`
           : ""
       }
+    </div>
+  `;
+}
+
+function pairPriceHtml(pair) {
+  const cottages = pair.cottages.map((number) => state.cottagesByNumber.get(number));
+  const rows = cottages.map((cottage, index) => {
+    return `<div>Cottage ${index + 1} · #${cottage.number} · ${categoryLabel(cottage.category)}: <strong>${euro(
+      cottagePrice(cottage)
+    )}</strong></div>`;
+  });
+  return `
+    <div class="price-box">
+      ${rows.join("")}
+      <div>Both families: <strong>${euro(pairPrice(pair))}</strong></div>
+      <div class="meta">Includes Kurtaxe ${euro(state.data.pricing.premium.kurtaxe_eur)} and €65 cottage-number selection per cottage.</div>
+      ${
+        cottages.some((cottage) => cottage.category === "comfort")
+          ? `<label class="meta"><input type="checkbox" class="linen-toggle" ${
+              state.linen ? "checked" : ""
+            } /> Include optional Comfort bed linen (€72.50)</label>`
+          : ""
+      }
+    </div>
+  `;
+}
+
+function relatedPairsHtml(number) {
+  const pairs = state.data.pairs.filter((pair) => pair.cottages.includes(number));
+  if (!pairs.length) return `<p class="meta">No adjacent available pair for this cottage.</p>`;
+  return `
+    <div class="pair-list">
+      ${pairs
+        .map(
+          (pair) =>
+            `<button type="button" class="pair-item" data-pair="${pairKey(pair)}">
+              <strong>#${pair.cottages[0]} & #${pair.cottages[1]} · ${escapeHtml(typeLabel(pair))}</strong>
+              <span>${escapeHtml(yardBadge(pair).text)} · ${euro(pair.both_families_price_eur)}</span>
+            </button>`
+        )
+        .join("")}
     </div>
   `;
 }
@@ -460,6 +561,7 @@ function renderDetail() {
     html += `
       <p class="eyebrow">${escapeHtml(typeLabel(pair))} · Zone ${pair.zones.join(" / ")}</p>
       <h2>#${pair.cottages[0]} & #${pair.cottages[1]}</h2>
+      <div class="badge tier">${escapeHtml(typeLabel(pair))}</div>
       <div class="badge ${badge.safe ? "safe" : "road"}">${escapeHtml(badge.text)}</div>
       <p class="meta">${pair.distance_between_m} m apart · pair walk to Aqua Mundo ${pair.walk_to_aqua_mundo_m} m · score ${pair.score}</p>
       <div class="route-chips">
@@ -481,13 +583,16 @@ function renderDetail() {
         <div class="stat"><span>Main Parking</span><b>${pair.walk_to_parking_m} m</b></div>
         <div class="stat"><span>Nearest playground</span><b>${pair.walk_to_nearest_playground_m} m</b></div>
       </div>
-      ${priceHtml(pair.categories)}
+      ${pairPriceHtml(pair)}
     `;
   } else {
     const cottage = state.cottagesByNumber.get(state.selectedCottage);
     html += `
       <p class="eyebrow">${categoryLabel(cottage.category)} · Zone ${cottage.zone}</p>
       <h2>Cottage #${cottage.number}</h2>
+      <div class="badge tier">${escapeHtml(categoryLabel(cottage.category))} · ${cottage.size_m2} m² · ${escapeHtml(
+        cottage.price_label
+      )}</div>
       <div class="route-chips">
         ${ROUTE_CHIPS.map(
           (chip) =>
@@ -504,7 +609,9 @@ function renderDetail() {
         <div class="stat"><span>Deep Nature Spa</span><b>${cottage.walk_to_deep_nature_spa_m} m</b></div>
         <div class="stat"><span>Main Parking</span><b>${cottage.walk_to_main_parking_m} m</b></div>
       </div>
-      ${priceHtml([cottage.category])}
+      ${cottagePriceBlock(cottage)}
+      <p class="meta">Adjacent pairs</p>
+      ${relatedPairsHtml(cottage.number)}
     `;
   }
 
@@ -527,10 +634,15 @@ function renderDetail() {
       renderDetail();
     });
   });
-  card.querySelector("#linen-toggle")?.addEventListener("change", (event) => {
-    state.linen = event.target.checked;
-    renderDetail();
-    renderLists();
+  card.querySelectorAll("[data-pair]").forEach((btn) => {
+    btn.addEventListener("click", () => selectPair(btn.dataset.pair));
+  });
+  card.querySelectorAll(".linen-toggle").forEach((input) => {
+    input.addEventListener("change", (event) => {
+      state.linen = event.target.checked;
+      renderDetail();
+      renderLists();
+    });
   });
   card.querySelector("#share-link")?.addEventListener("click", async () => {
     try {
@@ -563,11 +675,6 @@ function selectPair(key, { fly = true } = {}) {
 function selectCottage(number, { fly = true } = {}) {
   const cottage = state.cottagesByNumber.get(number);
   if (!cottage) return;
-  const matching = state.data.pairs.filter((pair) => pair.cottages.includes(number));
-  if (matching.length === 1) {
-    selectPair(pairKey(matching[0]), { fly });
-    return;
-  }
   state.selectedCottage = number;
   state.selectedPair = null;
   state.routeDest = "aqua_mundo";
@@ -594,7 +701,7 @@ function clearSelection() {
   layers.routes.clearLayers();
   renderDetail();
   renderLists();
-  els.sheetTitle.textContent = "Cottage pairs";
+  els.sheetTitle.textContent = state.view === "units" ? "All units" : "Cottage pairs";
 }
 
 function renderPicks() {
@@ -612,34 +719,65 @@ function renderPicks() {
 
 function renderLists() {
   const pairs = filteredPairs();
-  els.resultCount.textContent = `${pairs.length} pair${pairs.length === 1 ? "" : "s"}`;
-  els.pairList.innerHTML = pairs
-    .map((pair) => {
-      const badge = yardBadge(pair);
-      const active = state.selectedPair && pairKey(state.selectedPair) === pairKey(pair);
-      return `<button type="button" class="pair-item${active ? " is-active" : ""}" data-pair="${pairKey(pair)}">
-        <strong>#${pair.cottages[0]} & #${pair.cottages[1]} · ${escapeHtml(typeLabel(pair))}</strong>
-        <span>${escapeHtml(badge.text)} · ${pair.distance_between_m} m apart · ${pair.walk_to_aqua_mundo_m} m to Aqua Mundo · ${euro(
-          pairPrice(pair)
-        )}</span>
-      </button>`;
-    })
-    .join("");
-  els.pairList.querySelectorAll("[data-pair]").forEach((btn) => {
-    btn.addEventListener("click", () => selectPair(btn.dataset.pair));
-  });
+  const cottages = filteredCottages();
+  if (state.view === "units") {
+    els.resultCount.textContent = `${cottages.length} unit${cottages.length === 1 ? "" : "s"}`;
+    els.pairList.classList.add("hidden");
+    els.unitList.classList.remove("hidden");
+    els.unitList.innerHTML = cottages
+      .map((cottage) => {
+        const active = state.selectedCottage === cottage.number;
+        return `<button type="button" class="pair-item unit-item${active ? " is-active" : ""}" data-cottage="${cottage.number}">
+          <strong>#${cottage.number} · ${escapeHtml(categoryLabel(cottage.category))} · ${escapeHtml(cottage.price_label)}</strong>
+          <span>${cottage.size_m2} m² · exact ${euro(cottage.price_eur)} · ${cottage.walk_to_aqua_mundo_m} m to Aqua Mundo</span>
+        </button>`;
+      })
+      .join("");
+    els.unitList.querySelectorAll("[data-cottage]").forEach((btn) => {
+      btn.addEventListener("click", () => selectCottage(Number(btn.dataset.cottage)));
+    });
+  } else {
+    els.resultCount.textContent = `${pairs.length} pair${pairs.length === 1 ? "" : "s"}`;
+    els.unitList.classList.add("hidden");
+    els.pairList.classList.remove("hidden");
+    els.pairList.innerHTML = pairs
+      .map((pair) => {
+        const badge = yardBadge(pair);
+        const active = state.selectedPair && pairKey(state.selectedPair) === pairKey(pair);
+        return `<button type="button" class="pair-item${active ? " is-active" : ""}" data-pair="${pairKey(pair)}">
+          <strong>#${pair.cottages[0]} & #${pair.cottages[1]} · ${escapeHtml(typeLabel(pair))}</strong>
+          <span>${escapeHtml(badge.text)} · ${pair.distance_between_m} m apart · ${pair.walk_to_aqua_mundo_m} m to Aqua Mundo · ${euro(
+            pairPrice(pair)
+          )}</span>
+        </button>`;
+      })
+      .join("");
+    els.pairList.querySelectorAll("[data-pair]").forEach((btn) => {
+      btn.addEventListener("click", () => selectPair(btn.dataset.pair));
+    });
+  }
   renderPicks();
   drawPairs(pairs);
 }
 
+function priceSummaryText() {
+  const vip = state.data.cottages.find((cottage) => cottage.category === "vip");
+  const premium = state.data.cottages.find((cottage) => cottage.category === "premium");
+  const comfort = state.data.cottages.find((cottage) => cottage.category === "comfort");
+  return `VIP ${vip.price_label} · Premium ${premium.price_label} · Comfort ${comfort.price_label} per cottage`;
+}
+
 function renderCompare() {
-  const { premium, comfort, dates, group } = state.data.pricing;
-  els.compareLead.textContent = `${dates} · ${group}. Both types include unlimited Aqua Mundo and 1 free change up to 21 days out.`;
+  const { vip, premium, comfort, dates, group } = state.data.pricing;
+  els.compareLead.textContent = `${dates} · ${group}. All three types include unlimited Aqua Mundo and a free change up to 21 days out.`;
   const col = (item, extraRows) => `
     <div class="compare-col">
       <h3>${escapeHtml(item.label)}</h3>
       <table>
-        <tr><td>Size</td><td>${item.size_m2} m² · ${item.bedrooms} bedrooms · ${item.bathrooms} bathrooms</td></tr>
+        <tr><td>Size</td><td>${item.size_m2} m² · ${item.bedrooms} bedrooms · ${item.bathrooms} bathrooms${
+          item.separate_wc ? " + WC" : ""
+        }</td></tr>
+        ${item.code ? `<tr><td>Code</td><td>${escapeHtml(item.code)}</td></tr>` : ""}
         <tr><td>List price</td><td>${euro(item.list_eur)}</td></tr>
         <tr><td>Discount</td><td>${euro(item.discount_eur)}</td></tr>
         <tr><td>Rent</td><td>${euro(item.rent_eur)}</td></tr>
@@ -648,10 +786,18 @@ function renderCompare() {
         ${extraRows}
       </table>
       <p><strong>Included:</strong> ${item.included.map(escapeHtml).join(" · ")}</p>
-      <p><strong>Optional extras:</strong> ${item.extras.map(escapeHtml).join(" · ")}</p>
+      <p><strong>Optional extras:</strong> ${
+        item.extras.length ? item.extras.map(escapeHtml).join(" · ") : "None listed"
+      }</p>
     </div>
   `;
   els.compareGrid.innerHTML =
+    col(
+      vip,
+      `<tr><td>Without cottage pick</td><td>${euro(vip.total_per_cottage_no_pick_eur)}</td></tr>
+       <tr><td>All-in per cottage</td><td>${euro(vip.total_per_cottage_eur)}</td></tr>
+       <tr><td>Two families</td><td>${euro(vip.total_two_families_eur)}</td></tr>`
+    ) +
     col(
       premium,
       `<tr><td>Bed linen</td><td>Included</td></tr>
@@ -684,6 +830,15 @@ function bindUi() {
     btn.addEventListener("click", () => {
       state.yard = btn.dataset.yard;
       document.querySelectorAll("#yard-filters [data-yard]").forEach((el) => {
+        el.classList.toggle("is-active", el === btn);
+      });
+      renderLists();
+    });
+  });
+  document.querySelectorAll("#view-tabs [data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.view = btn.dataset.view;
+      document.querySelectorAll("#view-tabs [data-view]").forEach((el) => {
         el.classList.toggle("is-active", el === btn);
       });
       renderLists();
@@ -757,7 +912,10 @@ async function boot() {
   state.data.cottages.forEach((cottage) => state.cottagesByNumber.set(cottage.number, cottage));
   state.data.pairs.forEach((pair) => state.pairsByKey.set(pairKey(pair), pair));
 
-  const aquaValues = state.data.pairs.map((pair) => pair.walk_to_aqua_mundo_m);
+  const aquaValues = [
+    ...state.data.pairs.map((pair) => pair.walk_to_aqua_mundo_m),
+    ...state.data.cottages.map((cottage) => cottage.walk_to_aqua_mundo_m),
+  ];
   const minWalk = Math.min(...aquaValues);
   const maxWalk = Math.max(...aquaValues);
   els.walkSlider.min = String(minWalk);
@@ -766,7 +924,11 @@ async function boot() {
   state.maxWalk = maxWalk;
   els.walkLabel.textContent = `${maxWalk} m`;
 
-  els.tripMeta.textContent = `${state.data.pricing.dates} · ${state.data.pricing.group} · ${state.data.cottages.length} available 6P cottages`;
+  const { vip_count, premium_count, comfort_count, total_count } = state.data.availability;
+  els.tripMeta.textContent = `${state.data.pricing.dates} · ${state.data.pricing.group} · ${total_count} available 6P cottages (${vip_count} VIP, ${premium_count} Premium, ${comfort_count} Comfort)`;
+  const summary = priceSummaryText();
+  els.priceBar.textContent = summary;
+  els.mobilePriceBar.textContent = summary;
 
   initMap();
   drawStaticLayers();
